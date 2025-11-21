@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Intento — Event Planner BI (Quote Builder)</title>
+
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- External libs used by app.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.5.31/dist/jspdf.plugin.autotable.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/docx@8.2.3/build/index.umd.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+
+  <!-- Backend-ready BI modules (safe no-ops unless main SPA store exists) -->
+  <script defer src="./pricing.js"></script>
+  <script defer src="./catalog.js"></script>
+  <script defer src="./migration.js"></script>
+  <script defer src="./kpi.js"></script>
+  <script defer src="./compare.js"></script>
+  <script defer src="./scenario.js"></script>
+  <script defer src="./integration.js"></script>
+
+  <!-- Quote Builder -->
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <main id="quote-builder">
+    <div class="quote-shell">
+      <header class="quote-header">
+        <div class="quote-header-text">
+          <div class="eyebrow">Event planner BI</div>
+          <h3>Quote builder</h3>
+          <p>Import your venue/package pricing workbook or load sample data, then build client-ready quotes.</p>
+        </div>
+        <div class="quote-header-actions">
+          <label class="file-trigger">
+            <input id="excelInput" type="file" accept=".xlsx,.xls" />
+            <span>Import pricing workbook</span>
+          </label>
+          <button id="loadDefault" type="button" class="secondary-btn">Load sample data</button>
+        </div>
+      </header>
+
+      <div id="quoteStatus" class="quote-status" role="status" aria-live="polite"></div>
+
+      <section class="quote-panels" aria-label="Quote inputs">
+        <form class="quote-form" onsubmit="return false;">
+          <div class="field">
+            <label for="eventDate">Event date</label>
+            <input id="eventDate" type="date" />
+          </div>
+
+          <div class="field">
+            <label for="guestCount">Guest count</label>
+            <input id="guestCount" type="number" min="1" step="1" value="100" />
+          </div>
+
+          <div class="field">
+            <label for="childrenCount">Children count</label>
+            <input id="childrenCount" type="number" min="0" step="1" value="0" />
+          </div>
+
+          <div class="field">
+            <label for="venueSelect">Venue</label>
+            <select id="venueSelect"></select>
+          </div>
+
+          <div class="field">
+            <label for="packageSelect">Package</label>
+            <select id="packageSelect"></select>
+          </div>
+
+          <div class="field">
+            <label>Add-ons</label>
+            <div id="addonSelect" class="addon-select"></div>
+          </div>
+
+          <hr class="divider"/>
+
+          <div class="field">
+            <label for="revenuePlanned">Planned revenue</label>
+            <input id="revenuePlanned" type="number" min="0" step="0.01" placeholder="0" />
+          </div>
+
+          <div class="field">
+            <label for="revenueActual">Actual revenue</label>
+            <input id="revenueActual" type="number" min="0" step="0.01" placeholder="0" />
+          </div>
+
+          <div class="field">
+            <label for="attendeesPlanned">Planned attendees</label>
+            <input id="attendeesPlanned" type="number" min="0" step="1" placeholder="0" />
+          </div>
+
+          <div class="field">
+            <label for="attendeesActual">Actual attendees</label>
+            <input id="attendeesActual" type="number" min="0" step="1" placeholder="0" />
+          </div>
+
+          <hr class="divider"/>
+
+          <div class="field">
+            <label class="file-trigger file-trigger--small">
+              <input id="quoteBackgroundInput" type="file" accept=".svg,.png,.jpg,.jpeg" />
+              <span>Upload quote background</span>
+            </label>
+            <button id="quoteBackgroundReset" type="button" class="link-btn">Reset background</button>
+            <div id="quoteBackgroundStatus" class="muted"></div>
+          </div>
+        </form>
+
+        <aside class="quote-summary" aria-label="Quote summary">
+          <h4>Summary</h4>
+
+          <div class="summary-card">
+            <div class="summary-label">Quote total (cost)</div>
+            <div id="quoteTotalValue" class="summary-value">—</div>
+          </div>
+
+          <dl class="summary-meta">
+            <div><dt>Event date</dt><dd id="quoteEventDateValue">—</dd></div>
+            <div><dt>Guests</dt><dd id="quoteGuestValue">—</dd></div>
+            <div><dt>Children</dt><dd id="quoteChildrenValue">—</dd></div>
+            <div><dt>Package</dt><dd id="quotePackageValue">—</dd></div>
+          </dl>
+
+          <h4 style="margin-top:16px;">Profitability</h4>
+          <dl class="summary-meta">
+            <div><dt>Revenue</dt><dd id="revenueValue">—</dd></div>
+            <div><dt>Profit</dt><dd id="profitValue">—</dd></div>
+            <div><dt>Margin %</dt><dd id="marginValue">—</dd></div>
+            <div><dt>Cost / attendee</dt><dd id="costPerAttendeeValue">—</dd></div>
+          </dl>
+
+          <h4 style="margin-top:16px;">What‑if (guest multiplier)</h4>
+          <div class="field" style="gap:8px;">
+            <label for="scenarioMultiplier">Multiplier</label>
+            <input id="scenarioMultiplier" type="number" min="0.1" step="0.1" value="1" />
+          </div>
+          <dl class="summary-meta">
+            <div><dt>Scenario total</dt><dd id="scenarioTotalValue">—</dd></div>
+            <div><dt>Delta vs current</dt><dd id="scenarioDeltaValue">—</dd></div>
+          </dl>
+
+          <div class="quote-export-actions">
+            <button id="exportPdf" type="button" class="primary-btn">Export PDF</button>
+            <button id="exportDocx" type="button" class="secondary-btn">Export DOCX</button>
+            <button id="exportXlsx" type="button" class="secondary-btn">Export XLSX</button>
+            <button id="saveQuoteBudget" type="button" class="secondary-btn">Save as budget</button>
+          </div>
+        </aside>
+      </section>
+
+      <section class="quote-table-wrap" aria-label="Quote line items">
+        <table id="quoteTable">
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th class="right">Qty</th>
+              <th class="right">Unit</th>
+              <th class="right">Total</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section id="quoteCompare" class="quote-compare" hidden>
+        <div class="quote-compare-header">
+          <div>
+            <h4>Vendor comparison</h4>
+            <p>Compare venues/packages for the selected configuration.</p>
+          </div>
+          <button id="exportCompareMatrix" type="button" class="secondary-btn">Export matrix</button>
+        </div>
+
+        <div id="quoteCompareSummary" class="quote-compare-meta"></div>
+
+        <div class="table-wrap">
+          <table id="quoteCompareTable">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
